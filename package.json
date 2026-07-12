@@ -1,0 +1,13 @@
+{
+  "name": "twintro-input-validation-poc",
+  "version": "1.0.0",
+  "description": "PoC de laboratorio controlado: reproduccion y mitigacion de hallazgos de OWASP ZAP sobre Twintro (monografia)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "sanitize-html": "^2.13.0"
+  }
+}
