@@ -5,8 +5,9 @@ sobre Twintro (Capítulo II), construida para diseñar, implementar y validar
 medidas de mitigación **sin tocar la infraestructura de producción de Twintro**.
 
 Este servidor no contiene código ni datos reales de Twintro. Reproduce el mismo
-**patrón** de cada falla para poder escanearlo con ZAP y comparar resultados
-antes/después.
+**patrón** de cada falla, como una mini-aplicación web navegable (con enlaces
+y formularios reales), para que el Spider de ZAP la pueda rastrear y atacar
+automáticamente, sin necesidad de armar peticiones a mano.
 
 ## Requisitos
 
@@ -20,29 +21,41 @@ npm install
 npm start
 ```
 
-El servidor queda escuchando en `http://localhost:3000`.
+El servidor queda escuchando en `http://localhost:3000`. Ábrelo en el navegador
+para ver la página de inicio con todos los enlaces.
 
 ## Mapa de rutas (vulnerable vs. mitigada)
 
 | Hallazgo (Capítulo II) | Ruta vulnerable | Ruta mitigada | Corrección aplicada |
 |---|---|---|---|
-| Cross-Site Scripting persistente | `POST/GET /messages` | `POST/GET /messages-secure` | Sanitización de entrada con `sanitize-html` (allowlist vacío de etiquetas) |
-| Divulgación de sesión en URL | `GET /concierge/events?sessionId=` | `GET /concierge/events-secure` (header `x-session-id`) | El identificador deja de viajar en la URL |
-| Cacheo de URL prefirmada de CV | `GET /cv/vulnerable/:file` | `GET /cv/secure/:file` | Cabecera `Cache-Control: no-store` |
-| Enumeración de usuarios | `GET /profile/vulnerable/:username` | `GET /profile/secure/:username` | Respuesta uniforme (mismo código y forma) exista o no el usuario |
+| Cross-Site Scripting persistente | `/messages` (formulario) | `/messages-secure` (formulario) | Sanitización con `sanitize-html` (allowlist vacío de etiquetas), aplicada en la entrada y en la salida |
+| Divulgación de sesión en URL | `/concierge/events?sessionId=...` | `/concierge/events-secure` (requiere cookie de `/login`) | El identificador deja de viajar en la URL; se transporta en cookie HttpOnly |
+| Cacheo de URL prefirmada de CV | `/cv/vulnerable/:file` | `/cv/secure/:file` | Cabecera `Cache-Control: no-store` |
+| Enumeración de usuarios | `/profile/vulnerable/:username` | `/profile/secure/:username` | Respuesta uniforme (siempre 200, mismo contenido) exista o no el usuario |
 
-## Cómo generar la evidencia "antes / después" con ZAP
+## Cómo escanear con ZAP (ya no requiere Manual Request Editor)
 
-1. Con el servidor corriendo, abre ZAP y agrega `http://localhost:3000` como nuevo contexto/target.
-2. Ejecuta **Spider** y luego **Active Scan** primero solo sobre las rutas `/messages`,
-   `/concierge/events`, `/cv/vulnerable/*` y `/profile/vulnerable/*` (las vulnerables).
-   Guarda el reporte como `reporte-antes.html` (Report → Generate Report).
-3. Repite el mismo escaneo, esta vez solo sobre `/messages-secure`,
-   `/concierge/events-secure`, `/cv/secure/*` y `/profile/secure/*`.
-   Guarda el reporte como `reporte-despues.html`.
-4. Compara el número y tipo de alertas entre ambos reportes: esa comparación es
-   el contenido central de "Resultados obtenidos" (Capítulo III) y del
-   Capítulo IV (Validación).
+1. Con el servidor corriendo, pon `http://localhost:3000/` como URL a atacar
+   en ZAP y usa **Spider** normal (clic derecho sobre el sitio → Attack →
+   Spider). Como ahora hay enlaces y formularios HTML reales, el Spider va a
+   descubrir solo todas las rutas listadas arriba.
+2. **Importante para el formulario de mensajes**: en las opciones del Spider
+   (engranaje ⚙ antes de iniciar) activa la casilla **"Process Forms"** /
+   **"Post forms"**, así el Spider también envía el formulario de `/messages`
+   automáticamente con datos de prueba.
+3. Antes de escanear, visita manualmente `http://localhost:3000/login` una
+   vez en tu navegador (o dentro de ZAP) para que quede registrada esa ruta.
+4. Corre **Spider + Active Scan** sobre `http://localhost:3000/` completo.
+5. Guarda el reporte: **Report → Generate Report** → HTML → `reporte-antes.html`.
+   Este escaneo cubre a la vez las rutas vulnerables y las mitigadas (todas
+   están enlazadas desde el inicio). En el reporte vas a ver que las alertas
+   (XSS, cache, etc.) solo aparecen sobre `/messages`, `/cv/vulnerable/*`,
+   `/concierge/events` y `/profile/vulnerable/*`, **no** sobre sus versiones
+   `-secure`. Esa comparación dentro del mismo reporte es la evidencia
+   "antes vs. después" que necesitas para el Capítulo III y el Capítulo IV.
+6. Si tu tutor pide dos reportes separados en vez de uno combinado, repite el
+   Active Scan usando la pestaña **Scope** para incluir primero solo las
+   rutas vulnerables y luego solo las mitigadas.
 
 ## Nota de alcance
 
